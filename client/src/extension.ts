@@ -43,12 +43,15 @@ function getCommonMacOSPaths(): string[] {
 
 // Check if a file exists and is executable
 function isExecutable(filePath: string): boolean {
-	try {
-		const stats = fs.statSync(filePath);
-		return stats.isFile() && (stats.mode & fs.constants.S_IXUSR) !== 0;
-	} catch {
-		return false;
-	}
+    try {
+        if (!fs.statSync(filePath).isFile()) {
+            return false;
+        }
+        fs.accessSync(filePath, fs.constants.X_OK);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 // Find sclang executable, trying common paths on macOS
