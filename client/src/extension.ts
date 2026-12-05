@@ -41,17 +41,51 @@ function getCommonMacOSPaths(): string[] {
 	];
 }
 
+// Get common Windows SuperCollider installation paths
+function getCommonWindowsPaths(): string[] {
+	const paths: string[] = [];
+	const baseDirs = [
+		process.env['ProgramFiles'] || 'C:\\Program Files',
+		process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+		process.env['LOCALAPPDATA']
+	].filter((dir): dir is string => Boolean(dir));
+
+	for (const baseDir of baseDirs) {
+		try {
+			if (!fs.existsSync(baseDir)) {
+				continue;
+			}
+			const entries = fs.readdirSync(baseDir, { withFileTypes: true });
+			const scDirs = entries
+				.filter(entry => entry.isDirectory() && /^SuperCollider/i.test(entry.name))
+				.map(entry => entry.name)
+				.sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+
+			for (const scDir of scDirs) {
+				paths.push(path.join(baseDir, scDir, 'sclang.exe'));
+			}
+		} catch {
+			// Ignore read errors
+		}
+	}
+
+	return paths;
+}
+
 // Check if a file exists and is executable
 function isExecutable(filePath: string): boolean {
 	try {
-		const stats = fs.statSync(filePath);
-		return stats.isFile() && (stats.mode & fs.constants.S_IXUSR) !== 0;
+		if (!fs.statSync(filePath).isFile()) {
+			return false;
+		}
+		fs.accessSync(filePath, fs.constants.X_OK);
+		return true;
 	} catch {
 		return false;
 	}
 }
 
-// Find sclang executable, trying common paths on macOS
+// Find sclang executable, trying common paths on macOS and Windows
 function findSclangPath(configuredPath: string): string | null {
 	// If it's an absolute path or contains a path separator, check it directly
 	if (configuredPath !== 'sclang' && (configuredPath.includes('/') || configuredPath.includes('\\'))) {
@@ -66,6 +100,14 @@ function findSclangPath(configuredPath: string): string | null {
 		// On macOS, try common installation paths first
 		if (process.platform === 'darwin') {
 			const commonPaths = getCommonMacOSPaths();
+			for (const commonPath of commonPaths) {
+				if (isExecutable(commonPath)) {
+					sclangOutput.appendLine(`[SuperCollider] Found sclang at: ${commonPath}`);
+					return commonPath;
+				}
+			}
+		} else if (process.platform === 'win32') {
+			const commonPaths = getCommonWindowsPaths();
 			for (const commonPath of commonPaths) {
 				if (isExecutable(commonPath)) {
 					sclangOutput.appendLine(`[SuperCollider] Found sclang at: ${commonPath}`);
